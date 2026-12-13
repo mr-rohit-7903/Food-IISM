@@ -109,6 +109,7 @@ async function handleApi(req, url, env, cfg) {
   };
 
   if (m === 'POST' && p === '/api/login') {
+    await store.ensureSchema();
     await store.ensureBootstrapAdmin({
       username: cfg.adminUsername,
       password: cfg.adminPassword,
@@ -324,6 +325,7 @@ export default {
   async scheduled(controller, env) {
     const tz = env.APP_TIMEZONE || 'Asia/Kolkata';
     const store = createD1Store(env.DB, { tz });
+    await store.ensureSchema();
     await store.pruneExpired();
   },
 };

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "food-token",
+  "name": "food-iism",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-13",
   "compatibility_flags": ["nodejs_compat"],
@@ -17,8 +17,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "food-token-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "food-iism-db",
       "migrations_dir": "./migrations"
     }
   ],

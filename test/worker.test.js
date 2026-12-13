@@ -22,14 +22,14 @@ async function applySql(db, sql) {
   }
 }
 
-async function bootWorker(envOverrides = {}) {
+async function bootWorker(envOverrides = {}, { skipMigration = false } = {}) {
   const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft-d1-test-'));
   const platform = await getPlatformProxy({
     configPath: path.join(__dirname, '..', 'wrangler.jsonc'),
     persist: { path: persistDir },
   });
   const mod = await import('../src/worker.mjs');
-  await applySql(platform.env.DB, MIGRATION_SQL);
+  if (!skipMigration) await applySql(platform.env.DB, MIGRATION_SQL);
 
   const env = {
     ...platform.env,
@@ -203,6 +203,19 @@ test('worker: ADMIN_PASSWORD_RESET runs once per password change and requires 10
     // Subsequent login keeps admin2 alive
     await w.loginAs('admin', 'second-long-password');
     assert.equal((await admin2('GET', '/api/state')).status, 200);
+  } finally {
+    await w.close();
+  }
+});
+
+test('worker: auto-initializes schema on empty unmigrated D1 database', async () => {
+  const w = await bootWorker({}, { skipMigration: true });
+  try {
+    assert.equal((await w.call('GET', '/api/state', undefined, { Cookie: 'sid=stale-cookie' })).status, 401);
+    const admin = await w.loginAs('admin', 'correct-horse-battery');
+    assert.equal((await admin('POST', '/api/verify', { token: '12', meal: 'L' })).json.status, 'ok');
+    assert.equal((await admin('GET', '/api/admin/summary')).json.counts.L, 1);
+    await w.mod.default.scheduled({}, w.env);
   } finally {
     await w.close();
   }

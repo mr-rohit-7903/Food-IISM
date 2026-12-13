@@ -39,23 +39,20 @@ Run the full app on Cloudflare's edge with **Cloudflare Workers + D1** (SQLite) 
    npm install
    npx wrangler login
    ```
-2. Create the D1 database and paste the returned `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`):
-   ```bash
-   npx wrangler d1 create food-token-db
-   ```
-3. Apply the database schema to your remote D1 database:
-   ```bash
-   npm run cf:migrate:remote
-   ```
-4. Set the admin password secret (10+ characters) and optionally adjust `APP_TIMEZONE` / `ADMIN_USERNAME` in `wrangler.jsonc`:
-   ```bash
-   npx wrangler secret put ADMIN_PASSWORD
-   ```
-5. Deploy to Cloudflare:
+2. Deploy to Cloudflare (Wrangler automatically creates the `food-iism-db` D1 database on first deploy, and the Worker initializes the schema automatically on first sign-in):
    ```bash
    npm run cf:deploy
    ```
-   Wrangler prints your `https://food-token.<your-subdomain>.workers.dev` URL. Open it and sign in as `admin` with the `ADMIN_PASSWORD` you set.
+   Or create/migrate the D1 database manually before deploying:
+   ```bash
+   npx wrangler d1 create food-iism-db
+   npm run cf:migrate:remote
+   ```
+3. Set the admin password secret (10+ characters) and optionally adjust `APP_TIMEZONE` / `ADMIN_USERNAME` in `wrangler.jsonc`:
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD
+   ```
+   Open the `https://food-iism.<your-subdomain>.workers.dev` URL printed by Wrangler and sign in as `admin` with the `ADMIN_PASSWORD` you set.
 
 ### Cloudflare local development (`wrangler dev`)
 ```bash

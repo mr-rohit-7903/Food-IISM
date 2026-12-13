@@ -91,8 +91,59 @@ function sqlVal(v) {
   return "'" + String(v).replace(/\0/g, '').replace(/'/g, "''") + "'";
 }
 
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    username    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    pass_hash   TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('admin','volunteer')),
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id          TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at  INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS served (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    token    TEXT NOT NULL,
+    day      TEXT NOT NULL,
+    meal     TEXT NOT NULL CHECK (meal IN ('B','L','D')),
+    at       INTEGER NOT NULL,
+    user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE (token, day, meal)
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_served_day_meal ON served(day, meal)',
+  'CREATE INDEX IF NOT EXISTS idx_served_at ON served(at)',
+  `CREATE TABLE IF NOT EXISTS attempts (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       INTEGER NOT NULL,
+    user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    token    TEXT NOT NULL,
+    day      TEXT NOT NULL,
+    meal     TEXT NOT NULL,
+    result   TEXT NOT NULL CHECK (result IN ('ok','used','invalid'))
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_attempts_day ON attempts(day, result)',
+  `CREATE TABLE IF NOT EXISTS login_limits (
+    ip        TEXT PRIMARY KEY,
+    failures  INTEGER NOT NULL,
+    reset_at  INTEGER NOT NULL
+  )`,
+];
+
 function createD1Store(db, { tz, sessionHours = 12, loginLimit = 20 }) {
   const t = timeHelpers(tz);
+
+  async function ensureSchema() {
+    const row = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='login_limits'").first();
+    if (!row) await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+  }
 
   // ---------- settings ----------
   async function getSetting(key) {
@@ -198,11 +249,16 @@ function createD1Store(db, { tz, sessionHours = 12, loginLimit = 20 }) {
 
   async function sessionUser(token, now = Date.now()) {
     if (!token) return null;
-    const row = await db.prepare(`SELECT u.id, u.username, u.role FROM sessions s
-      JOIN users u ON u.id = s.user_id
-      WHERE s.id = ? AND s.expires_at > ? AND u.active = 1`)
-      .bind(await sha256Hex(token), now).first();
-    return row || null;
+    try {
+      const row = await db.prepare(`SELECT u.id, u.username, u.role FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.id = ? AND s.expires_at > ? AND u.active = 1`)
+        .bind(await sha256Hex(token), now).first();
+      return row || null;
+    } catch (e) {
+      if (String((e && e.message) || '').includes('no such table')) return null;
+      throw e;
+    }
   }
 
   async function logout(token) {
@@ -417,7 +473,7 @@ function createD1Store(db, { tz, sessionHours = 12, loginLimit = 20 }) {
   }
 
   return {
-    t, getConfig, setConfig,
+    t, ensureSchema, getConfig, setConfig,
     ensureBootstrapAdmin, isLoginBlocked, recordFailedLogin,
     login, sessionUser, logout, pruneExpired,
     createUser, changePassword, verifyOwnPassword, setUserActive, listUsers, getUser, killSessions,
