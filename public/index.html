@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Food Token System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%BD%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+
+  <!-- ===== Login ===== -->
+  <section id="login" hidden>
+    <h1 class="logo">🍽️ Food token system</h1>
+    <form class="card" id="loginForm" autocomplete="on">
+      <label for="lu">Username</label>
+      <input id="lu" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="lp" class="gap">Password</label>
+      <input id="lp" name="password" type="password" autocomplete="current-password" required>
+      <button class="go" type="submit" id="loginBtn">Sign in</button>
+      <div class="msg" id="loginMsg" role="alert"></div>
+    </form>
+  </section>
+
+  <!-- ===== App ===== -->
+  <section id="shell" hidden>
+    <header>
+      <h1>🍽️ Food tokens</h1>
+      <div class="who">
+        <span class="badge" id="role">Volunteer</span>
+        <button class="linkbtn" id="logout">Sign out</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs" hidden>
+      <button data-v="verify" class="on">Verify</button>
+      <button data-v="dash">Dashboard</button>
+      <button data-v="settings">Settings</button>
+      <button data-v="people">People</button>
+    </nav>
+
+    <div class="banner" id="closed">Counter is paused by the admin. No tokens can be verified right now.</div>
+    <div class="banner" id="offline">Can’t reach the server. Showing the last known data.</div>
+
+    <!-- Verify -->
+    <section class="view on" id="v-verify">
+      <div class="stats">
+        <div class="stat"><div class="n" id="today">–</div><div class="l" id="todayl">this meal today</div></div>
+        <div class="stat small"><div class="n" id="total">–</div><div class="l">all meals today</div></div>
+      </div>
+      <div class="card">
+        <div class="seg" id="mseg">
+          <button data-m="B">Breakfast</button><button data-m="L">Lunch</button><button data-m="D">Dinner</button>
+        </div>
+        <div class="ctx" id="ctx"></div>
+        <label for="tok">Enter token number</label>
+        <input id="tok" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="e.g. 128" maxlength="20">
+        <button class="go" id="go" disabled>Verify</button>
+        <div class="result" id="res" role="status" aria-live="polite"><div class="big" id="rbig"></div><div class="sub" id="rsub"></div></div>
+      </div>
+      <div class="card">
+        <h2>Served today (latest)</h2>
+        <ul id="recent"></ul>
+        <div class="empty" id="empty">Nobody served yet today.</div>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="view" id="v-dash">
+      <div class="card">
+        <label for="dd">Date</label>
+        <input type="date" id="dd">
+        <div class="seg sm top" id="dseg">
+          <button data-m="A" class="on">All</button><button data-m="B">Breakfast</button><button data-m="L">Lunch</button><button data-m="D">Dinner</button>
+        </div>
+      </div>
+      <div class="stats three">
+        <div class="stat"><div class="n" id="d-B">–</div><div class="l" id="d-Bl">Breakfast</div></div>
+        <div class="stat"><div class="n" id="d-L">–</div><div class="l" id="d-Ll">Lunch</div></div>
+        <div class="stat"><div class="n" id="d-D">–</div><div class="l" id="d-Dl">Dinner</div></div>
+      </div>
+      <div class="card">
+        <p class="sum" id="d-sum"></p>
+        <p class="sum warnText" id="d-dupes"></p>
+        <div id="d-range"><div class="prog"><i id="d-bar"></i></div><div class="time" id="d-rangetxt"></div></div>
+      </div>
+      <div class="card">
+        <h2>By hour</h2>
+        <div class="chart" id="chart"></div>
+        <div class="axis"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>
+      </div>
+      <div class="card">
+        <h2>Last 7 days (breakfast · lunch · dinner)</h2>
+        <div id="days"></div>
+      </div>
+      <div class="card">
+        <h2 id="listh">Served tokens</h2>
+        <input type="search" id="q" placeholder="Search token number" inputmode="numeric" autocomplete="off">
+        <ul id="all" class="gapTop"></ul>
+        <div class="empty" id="all-empty">No matching tokens.</div>
+        <button class="go sec" id="more" hidden>Show more</button>
+        <a class="go sec linklike" href="/api/admin/export.csv" download>Export everything as CSV</a>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" id="v-settings">
+      <div class="card">
+        <h2>Valid token range</h2>
+        <div class="row2">
+          <div><label for="cmin">First token</label><input type="number" id="cmin" inputmode="numeric" min="0" step="1"></div>
+          <div><label for="cmax">Last token</label><input type="number" id="cmax" inputmode="numeric" min="0" step="1"></div>
+        </div>
+        <div class="sw"><span>Counter open</span><input type="checkbox" id="copen" checked></div>
+        <h2 class="gapTop2">Meals open</h2>
+        <div class="sw"><span>Breakfast</span><input type="checkbox" id="cmB" checked></div>
+        <div class="sw"><span>Lunch</span><input type="checkbox" id="cmL" checked></div>
+        <div class="sw"><span>Dinner</span><input type="checkbox" id="cmD" checked></div>
+        <h2 class="gapTop2">Event dates (optional)</h2>
+        <div class="row2">
+          <div><label for="cfrom">First day</label><input type="date" id="cfrom"></div>
+          <div><label for="cto">Last day</label><input type="date" id="cto"></div>
+        </div>
+        <button class="go" id="save">Save settings</button>
+        <div class="msg" id="smsg" role="status"></div>
+        <div class="note">Each token works once per meal per day. Tokens outside the range, or checked outside the event dates, are rejected. Leave a field blank for no limit.</div>
+      </div>
+      <div class="card">
+        <h2>Database backup</h2>
+        <p class="note left">Automatic backups are kept on the server. You can also download one now.</p>
+        <a class="go sec linklike" href="/api/admin/backup" download>Download backup</a>
+      </div>
+    </section>
+
+    <!-- People -->
+    <section class="view" id="v-people">
+      <div class="card">
+        <h2>Add a volunteer</h2>
+        <label for="nu">Username</label>
+        <input id="nu" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="np" class="gap">Password (8+ characters)</label>
+        <input id="np" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button class="go" id="addUser">Add volunteer</button>
+        <div class="msg" id="pmsg" role="status"></div>
+      </div>
+      <div class="card">
+        <h2>Accounts</h2>
+        <ul id="users"></ul>
+      </div>
+      <div class="card">
+        <h2>Reset someone’s password</h2>
+        <label for="ru">Account</label>
+        <select id="ru"></select>
+        <label for="rp" class="gap">New password (8+ characters)</label>
+        <input id="rp" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button class="go sec" id="resetPw">Reset password</button>
+        <div class="msg" id="rmsg" role="status"></div>
+      </div>
+    </section>
+
+    <details class="card pwbox" id="pw">
+      <summary>Change my password</summary>
+      <label for="pc">Current password</label>
+      <input id="pc" type="password" autocomplete="current-password">
+      <label for="pn" class="gap">New password (8+ characters)</label>
+      <input id="pn" type="password" autocomplete="new-password">
+      <button class="go sec" id="pwBtn">Change password</button>
+      <div class="msg" id="pwmsg" role="status"></div>
+    </details>
+
+    <div class="note" id="status"></div>
+  </section>
+</main>
+<script src="/app.js" defer></script>
+</body>
+</html>
