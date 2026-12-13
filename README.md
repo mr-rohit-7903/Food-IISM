@@ -16,7 +16,7 @@ token at the same instant can never both succeed (this is covered by an automate
 - "Today" and the meal times come from the **server clock** in your time zone, so a wrong phone clock can't cause trouble.
 - Automatic database backups every 6 hours (last 14 kept) plus a "Download backup" button.
 
-## Quick start (about 3 minutes)
+## Quick start — Docker (about 3 minutes)
 Requires Docker with the Compose plugin.
 
 ```bash
@@ -30,7 +30,50 @@ and **People** to create volunteer accounts. Give each volunteer their username 
 
 Check it is healthy: `docker compose ps` (status should say `healthy`) and `docker compose logs -f app`.
 
-## HTTPS (recommended on the internet)
+## Deploy to Cloudflare (Workers + D1, serverless)
+
+Run the full app on Cloudflare's edge with **Cloudflare Workers + D1** (SQLite) and zero servers to manage.
+
+1. Install dependencies and sign in to Cloudflare:
+   ```bash
+   npm install
+   npx wrangler login
+   ```
+2. Create the D1 database and paste the returned `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`):
+   ```bash
+   npx wrangler d1 create food-token-db
+   ```
+3. Apply the database schema to your remote D1 database:
+   ```bash
+   npm run cf:migrate:remote
+   ```
+4. Set the admin password secret (10+ characters) and optionally adjust `APP_TIMEZONE` / `ADMIN_USERNAME` in `wrangler.jsonc`:
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD
+   ```
+5. Deploy to Cloudflare:
+   ```bash
+   npm run cf:deploy
+   ```
+   Wrangler prints your `https://food-token.<your-subdomain>.workers.dev` URL. Open it and sign in as `admin` with the `ADMIN_PASSWORD` you set.
+
+### Cloudflare local development (`wrangler dev`)
+```bash
+cp .dev.vars.example .dev.vars   # set ADMIN_PASSWORD (10+ chars)
+npm run cf:migrate:local
+npm run cf:dev                   # http://localhost:8787
+```
+
+### Cloudflare notes & backups
+- **Backups:** Clicking **Download backup** in Settings downloads a `.sql` dump (`food-token-YYYY-MM-DD.sql`). Restore it into D1 with:
+  ```bash
+  npx wrangler d1 execute DB --remote --file=./food-token-YYYY-MM-DD.sql
+  ```
+  Cloudflare D1 also supports point-in-time recovery (`npx wrangler d1 time-travel --help`).
+- **Password reset:** Run `npx wrangler secret put ADMIN_PASSWORD`, set `"ADMIN_PASSWORD_RESET": "true"` in `wrangler.jsonc`, deploy (`npm run cf:deploy`), sign in once, then set `"ADMIN_PASSWORD_RESET": "false"` and redeploy.
+- **Traffic & plan limits:** Each open tab polls `/api/state` every 4 seconds. Small setups (~10 tabs for ~6 hours ≈ 54k requests/day) fit in the Workers Free tier (100k requests/day); larger volunteer teams or full-day events should use the Workers Paid plan.
+
+## HTTPS (Docker on your own server)
 Phones on a trusted LAN can use plain `http`. Anything reachable from the internet should use HTTPS
 (passwords are sent at login). The bundled Caddy gets and renews a free certificate automatically.
 
@@ -92,7 +135,7 @@ Replace the project files (keep your `.env`) and run `docker compose up -d --bui
 ## Development
 ```bash
 npm install
-npm test                                   # 9 tests incl. a 40-way concurrent double-spend check
+npm test                                   # 12 tests (Node/SQLite + Cloudflare Worker/D1 via Miniflare)
 ADMIN_PASSWORD=some-long-password DATA_DIR=./data PORT=3000 npm start
 ```
-Project layout: `src/` (server, store, API), `public/` (front end, no build step), `test/`.
+Project layout: `src/` (`server.js`/`app.js`/`store.js` for Node/Docker, `worker.mjs`/`d1-store.js` for Cloudflare Workers + D1, shared `util.js`), `migrations/` (D1 SQL schema), `public/` (front end, no build step), `test/`.

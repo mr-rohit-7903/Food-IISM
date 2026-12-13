@@ -2,8 +2,8 @@
 
 const crypto = require('crypto');
 const {
-  MEALS, MEAL_NAMES, normToken, addDays, timeHelpers, suggestMeal,
-  mergeConfig, inRange,
+  MEALS, MEAL_NAMES, USERNAME_RE, normToken, addDays, timeHelpers, suggestMeal,
+  mergeConfig, inRange, escapeLike, countsFromDayRows, summarizeDay,
 } = require('./util');
 
 // ---------- password hashing (scrypt, no native deps) ----------
@@ -27,7 +27,6 @@ function checkPassword(pw, stored) {
 }
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 
 function createStore(db, { tz, sessionHours = 12 }) {
   const t = timeHelpers(tz);
@@ -179,10 +178,7 @@ function createStore(db, { tz, sessionHours = 12 }) {
 
   // ---------- reads ----------
   function countsForDay(day) {
-    const counts = { B: 0, L: 0, D: 0 };
-    const people = new Set();
-    for (const r of q.dayRows.all(day)) { counts[r.meal]++; people.add(r.token); }
-    return { counts, total: counts.B + counts.L + counts.D, people: people.size };
+    return countsFromDayRows(q.dayRows.all(day));
   }
 
   function stateFor(user, now = Date.now()) {
@@ -203,46 +199,17 @@ function createStore(db, { tz, sessionHours = 12 }) {
   }
 
   function summary(day, now = Date.now()) {
-    const cfg = getConfig();
-    const rows = q.dayRows.all(day);
-    const counts = { B: 0, L: 0, D: 0 };
-    const people = new Set();
-    const usedInRange = { B: 0, L: 0, D: 0 };
-    const hours = { A: Array(24).fill(0), B: Array(24).fill(0), L: Array(24).fill(0), D: Array(24).fill(0) };
-    for (const r of rows) {
-      counts[r.meal]++;
-      people.add(r.token);
-      if (inRange(cfg, r.token)) usedInRange[r.meal]++;
-      const h = t.hour(r.at);
-      hours.A[h]++; hours[r.meal][h]++;
-    }
-    const size = cfg.min !== null && cfg.max !== null ? cfg.max - cfg.min + 1 : null;
-    const left = size === null ? null : {
-      B: Math.max(0, size - usedInRange.B),
-      L: Math.max(0, size - usedInRange.L),
-      D: Math.max(0, size - usedInRange.D),
-    };
-
     const today = t.dayKey(now);
-    const from = addDays(today, -6);
-    const perDay = {};
-    for (const r of q.daysRange.all(from, today)) {
-      (perDay[r.day] = perDay[r.day] || { B: 0, L: 0, D: 0 })[r.meal] = r.c;
-    }
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(today, -i);
-      const p = perDay[d] || { B: 0, L: 0, D: 0 };
-      days.push({ day: d, B: p.B, L: p.L, D: p.D });
-    }
-
-    return {
-      day, counts, meals: rows.length, people: people.size, rangeSize: size, left,
-      usedInRange, hours, days,
+    return summarizeDay({
+      day,
+      today,
+      cfg: getConfig(),
+      rows: q.dayRows.all(day),
+      daysRows: q.daysRange.all(addDays(today, -6), today),
       duplicatesBlocked: q.dupes.get(day).c,
       allTimeTotal: q.allTotal.get().c,
-      config: cfg,
-    };
+      t,
+    });
   }
 
   function records({ day, meal, search, limit = 30, offset = 0 }) {
@@ -251,7 +218,7 @@ function createStore(db, { tz, sessionHours = 12 }) {
     if (day) { where.push('s.day = ?'); args.push(day); }
     if (MEALS.includes(meal)) { where.push('s.meal = ?'); args.push(meal); }
     const tok = normToken(search);
-    if (tok) { where.push("s.token LIKE ? ESCAPE '\\'"); args.push('%' + tok.replace(/[\\%_]/g, '\\$&') + '%'); }
+    if (tok) { where.push("s.token LIKE ? ESCAPE '\\'"); args.push(escapeLike(tok)); }
     const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
     const total = db.prepare(`SELECT COUNT(*) AS c FROM served s ${w}`).get(...args).c;
     const rows = db.prepare(`SELECT s.id, s.token, s.meal, s.day, s.at, u.username AS by

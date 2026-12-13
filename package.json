@@ -4,15 +4,24 @@
   "description": "Meal coupon verification system with admin dashboard (once per token, per meal, per day)",
   "private": true,
   "main": "src/server.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "cf:migrate:local": "wrangler d1 migrations apply DB --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
   }
 }

@@ -6,25 +6,10 @@ const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const { MEALS, MEAL_NAMES, isValidDay, validateConfig } = require('./util');
+const { MEALS, MEAL_NAMES, isValidDay, validateConfig, readCookie: readCookieHeader, csvCell } = require('./util');
 
 const COOKIE = 'sid';
-
-function readCookie(req, name) {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
-  }
-  return null;
-}
-
-function csvCell(v) {
-  let s = String(v == null ? '' : v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formula injection
-  return '"' + s.replace(/"/g, '""') + '"';
-}
+const readCookie = (req, name) => readCookieHeader(req.headers.cookie, name);
 
 function createApp({ store, db, config, logger = console }) {
   const app = express();

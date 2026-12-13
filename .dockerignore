@@ -4,8 +4,13 @@ npm-debug.log
 .gitignore
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.wrangler
 !.env.example
 data
+migrations
+wrangler.jsonc
 test
 README.md
 docker-compose.yml

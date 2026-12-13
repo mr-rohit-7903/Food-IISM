@@ -3,6 +3,7 @@
 const MEALS = ['B', 'L', 'D'];
 const MEAL_NAMES = { B: 'Breakfast', L: 'Lunch', D: 'Dinner' };
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 
 /** Normalise a token typed by a volunteer: "007" -> "7", " ab-12 " -> "AB-12". */
 function normToken(raw) {
@@ -105,7 +106,74 @@ function inRange(cfg, token) {
   return n >= cfg.min && n <= cfg.max;
 }
 
+function readCookie(header, name) {
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+
+function csvCell(v) {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formula injection
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+
+function escapeLike(tok) {
+  return '%' + tok.replace(/[\\%_]/g, '\\$&') + '%';
+}
+
+function countsFromDayRows(rows) {
+  const counts = { B: 0, L: 0, D: 0 };
+  const people = new Set();
+  for (const r of rows) {
+    counts[r.meal]++;
+    people.add(r.token);
+  }
+  return { counts, total: counts.B + counts.L + counts.D, people: people.size };
+}
+
+function summarizeDay({ day, today, cfg, rows, daysRows, duplicatesBlocked, allTimeTotal, t }) {
+  const counts = { B: 0, L: 0, D: 0 };
+  const people = new Set();
+  const usedInRange = { B: 0, L: 0, D: 0 };
+  const hours = { A: Array(24).fill(0), B: Array(24).fill(0), L: Array(24).fill(0), D: Array(24).fill(0) };
+  for (const r of rows) {
+    counts[r.meal]++;
+    people.add(r.token);
+    if (inRange(cfg, r.token)) usedInRange[r.meal]++;
+    const h = t.hour(r.at);
+    hours.A[h]++;
+    hours[r.meal][h]++;
+  }
+  const size = cfg.min !== null && cfg.max !== null ? cfg.max - cfg.min + 1 : null;
+  const left = size === null ? null : {
+    B: Math.max(0, size - usedInRange.B),
+    L: Math.max(0, size - usedInRange.L),
+    D: Math.max(0, size - usedInRange.D),
+  };
+
+  const perDay = {};
+  for (const r of daysRows) {
+    (perDay[r.day] = perDay[r.day] || { B: 0, L: 0, D: 0 })[r.meal] = r.c;
+  }
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today, -i);
+    const p = perDay[d] || { B: 0, L: 0, D: 0 };
+    days.push({ day: d, B: p.B, L: p.L, D: p.D });
+  }
+
+  return {
+    day, counts, meals: rows.length, people: people.size, rangeSize: size, left,
+    usedInRange, hours, days, duplicatesBlocked, allTimeTotal, config: cfg,
+  };
+}
+
 module.exports = {
-  MEALS, MEAL_NAMES, normToken, isValidDay, addDays, timeHelpers, suggestMeal,
+  MEALS, MEAL_NAMES, USERNAME_RE, normToken, isValidDay, addDays, timeHelpers, suggestMeal,
   DEFAULT_CONFIG, mergeConfig, validateConfig, inRange,
+  readCookie, csvCell, escapeLike, countsFromDayRows, summarizeDay,
 };
